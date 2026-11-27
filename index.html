@@ -363,6 +363,10 @@ function capStart(){
       if(res.isFinal){ if(t) postVoiceText(t); } else interim+=t+' ';
     }
     interim=interim.trim();
+    /* 쉬지 않고 계속 말하면 문장이 안 끝나므로 6초마다 끊어서 메시지로 남긴다 */
+    if(!interim) r._since=0;
+    else if(!r._since) r._since=Date.now();
+    else if(Date.now()-r._since>6000){ r._since=0; try{ r.stop(); }catch{} }
     showLive('me', S.name, interim); send({t:'interim', text:interim.slice(0,300)});
   };
   r.onerror=e=>{
