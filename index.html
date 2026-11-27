@@ -79,6 +79,14 @@ h2{font-size:13px;letter-spacing:.02em;color:var(--muted);margin:0 0 10px}
 .vbtns button{flex:1}
 .vol{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap}
 #sendForm button{white-space:nowrap;flex:none}
+#capBtn{width:100%;font-size:13px}
+#capBtn.on{outline:2px solid var(--accent);outline-offset:-2px}
+.chathead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.chathead h2{margin:0}
+.chathead button{padding:5px 10px;font-size:12px}
+.msg.v .t::before{content:'🎙️ ';font-size:12px}
+#live{display:flex;flex-direction:column;gap:2px}
+#live div{color:var(--muted);font-size:13px;font-style:italic;padding:2px 0}
 .vol input{padding:0;border:0;background:none;accent-color:var(--accent)}
 .chat{display:flex;flex-direction:column;padding:16px 16px 12px}
 #msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-right:4px}
@@ -133,12 +141,14 @@ h2{font-size:13px;letter-spacing:.02em;color:var(--muted);margin:0 0 10px}
         <button id="voiceBtn" class="primary">음성 참여</button>
         <button id="muteBtn" class="ghost" disabled>마이크 끄기</button>
       </div>
+      <button id="capBtn" class="ghost"></button>
       <label class="vol">친구 소리 <input id="vol" type="range" min="0" max="1" step="0.05" value="1"></label>
       <p id="voiceNote" class="hint"></p>
     </section>
     <section class="chat">
-      <h2># 채팅</h2>
+      <div class="chathead"><h2># 채팅</h2><button id="saveBtn" class="ghost">대화 기록 저장</button></div>
       <div id="msgs"></div>
+      <div id="live"></div>
       <form id="sendForm"><input id="msgInput" placeholder="메시지 보내기" autocomplete="off" maxlength="2000"><button class="primary" id="sendBtn">보내기</button></form>
     </section>
   </main>
@@ -206,7 +216,7 @@ async function enter(){
   $('roomCode').textContent=code;
   if(location.hash.slice(1)!==encodeURIComponent(code)) history.replaceState(null,'',location.pathname+'#'+encodeURIComponent(code));
   $('join').hidden=true; $('app').hidden=false;
-  renderAllMsgs(); renderMembers(); updateSend();
+  renderAllMsgs(); renderMembers(); updateSend(); renderCapBtn();
   ctx();
   connectPeer(0);
   clearInterval(S.hbT); S.hbT=setInterval(heartbeat, 3000);
@@ -285,7 +295,7 @@ function adopt(c){
 }
 function lost(){
   const had=S.friend;
-  S.conn=null; S.friend=null; endCall();
+  S.conn=null; S.friend=null; endCall(); showLive('friend','','');
   if(had){ sysMsg(`${had.name}님이 나갔어요`); beep('leave'); }
   setStatus('wait','친구 기다리는 중… (초대 링크를 보내세요)');
   renderMembers(); updateSend();
@@ -318,9 +328,11 @@ function onData(d){
       renderMembers(); break;
     }
     case 'mute': if(S.friend){ S.friend.muted=!!d.on; renderMembers(); } break;
+    case 'interim': if(S.friend) showLive('friend', S.friend.name, typeof d.text==='string' ? d.text.slice(0,300) : ''); break;
     case 'chat': {
       if(typeof d.text!=='string') break;
-      addMsg({id:String(d.id||rid()), name:clean(d.name), text:d.text.slice(0,2000), ts:Number(d.ts)||Date.now(), mine:false});
+      addMsg({id:String(d.id||rid()), name:clean(d.name), text:d.text.slice(0,2000), ts:Number(d.ts)||Date.now(), mine:false, voice:!!d.voice});
+      if(d.voice) showLive('friend','','');
       if(document.hidden){ S.unread++; document.title=`(${S.unread}) 우리방`; beep('msg'); }
       break;
     }
@@ -329,7 +341,76 @@ function onData(d){
 
 /* ---------- 음성 ---------- */
 $('voiceBtn').onclick = ()=> S.inVoice ? leaveVoice() : joinVoice();
-$('muteBtn').onclick = ()=>{ S.muted=!S.muted; applyMute(); send({t:'mute', on:S.muted}); renderMembers(); };
+$('muteBtn').onclick = ()=>{ S.muted=!S.muted; applyMute(); send({t:'mute', on:S.muted}); renderMembers(); capSync(); };
+
+/* ---------- 음성 자막: 내가 한 말을 받아 적어 채팅에 남김 ----------
+   각자 자기 마이크만 받아 적어서 누가 한 말인지 정확히 구분된다. */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+S.capOn = store.get('vr_cap', true); S.rec = null;
+function capShould(){ return !!SR && S.capOn && S.inVoice && !S.muted; }
+function capSync(){
+  const want=capShould();
+  if(want && !S.rec) capStart(); else if(!want && S.rec) capStop();
+  renderCapBtn();
+}
+function capStart(){
+  const r=new SR(); r.lang='ko-KR'; r.continuous=true; r.interimResults=true; r.maxAlternatives=1;
+  S.rec=r;
+  r.onresult=e=>{
+    let interim='';
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const res=e.results[i], t=res[0].transcript.trim();
+      if(res.isFinal){ if(t) postVoiceText(t); } else interim+=t+' ';
+    }
+    interim=interim.trim();
+    showLive('me', S.name, interim); send({t:'interim', text:interim.slice(0,300)});
+  };
+  r.onerror=e=>{
+    if(e.error==='not-allowed' || e.error==='service-not-allowed' || e.error==='audio-capture'){
+      S.capOn=false; store.set('vr_cap',false); capStop(); renderCapBtn();
+      toast('이 브라우저에서는 음성 자막을 쓸 수 없어요 (PC Chrome 추천)', 4000);
+    } else if(e.error==='network'){ toast('음성 자막: 인터넷 문제로 잠시 멈췄어요'); }
+  };
+  r.onend=()=>{
+    if(S.rec!==r) return;
+    if(capShould()) setTimeout(()=>{ if(S.rec===r && capShould()){ try{ r.start(); }catch{} } }, 300);
+    else S.rec=null;
+  };
+  try{ r.start(); }catch{}
+}
+function capStop(){ const r=S.rec; S.rec=null; if(r){ try{ r.abort(); }catch{} } showLive('me','',''); send({t:'interim', text:''}); }
+function postVoiceText(t){
+  showLive('me','',''); send({t:'interim', text:''});
+  const m={t:'chat', id:rid(), name:S.name, text:t.slice(0,2000), ts:Date.now(), voice:true};
+  send(m); addMsg({...m, mine:true});
+}
+function renderCapBtn(){
+  const b=$('capBtn');
+  if(!SR){ b.disabled=true; b.textContent='💬 음성 자막: 이 브라우저는 지원 안 함'; return; }
+  b.classList.toggle('on', S.capOn);
+  b.textContent = !S.capOn ? '💬 음성 자막: 꺼짐 (누르면 켜짐)'
+    : S.rec ? '💬 음성 자막: 받아 적는 중' : '💬 음성 자막: 켜짐 (음성 참여 시 작동)';
+}
+$('capBtn').onclick = ()=>{ S.capOn=!S.capOn; store.set('vr_cap',S.capOn); capSync(); };
+function showLive(who, name, text){
+  let el=document.querySelector(`#live [data-who="${who}"]`);
+  if(!text){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement('div'); el.dataset.who=who; $('live').append(el); }
+  el.textContent=`${name}: ${text} …(말하는 중)`;
+  const box=$('msgs'); box.scrollTop=box.scrollHeight;
+}
+
+/* 대화 기록 저장 (txt) */
+$('saveBtn').onclick = ()=>{
+  if(!S.history.length){ toast('저장할 대화가 없어요'); return; }
+  const p=n=>String(n).padStart(2,'0');
+  const f=ts=>{ const d=new Date(ts); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const lines=S.history.map(m=>`[${f(m.ts)}] ${m.name}${m.voice?' (말)':''}: ${m.text}`);
+  const blob=new Blob(['우리방 대화 기록 · 방 '+S.code+'\n\n'+lines.join('\n')+'\n'], {type:'text/plain;charset=utf-8'});
+  const a=document.createElement('a'); const d=new Date();
+  a.href=URL.createObjectURL(blob); a.download=`우리방_대화_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.txt`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+};
 $('vol').oninput = e=>{ $('remoteAudio').volume=+e.target.value; };
 
 async function joinVoice(){
@@ -346,10 +427,10 @@ async function joinVoice(){
   meterOn('me', S.local);
   $('remoteAudio').play().catch(()=>{});
   send({t:'voice', on:true, muted:false});
-  beep('join'); renderMembers(); maybeCall();
+  beep('join'); renderMembers(); maybeCall(); capSync();
 }
 function leaveVoice(){
-  S.inVoice=false; endCall();
+  S.inVoice=false; endCall(); capSync();
   if(S.local){ S.local.getTracks().forEach(t=>t.stop()); S.local=null; }
   meterOff('me');
   send({t:'voice', on:false});
@@ -453,7 +534,7 @@ let lastMsg=null;
 function msgEl(m){
   const box=$('msgs');
   box.querySelector('.empty')?.remove();
-  const el=document.createElement('div'); el.className='msg'+(m.mine?' mine':'');
+  const el=document.createElement('div'); el.className='msg'+(m.mine?' mine':'')+(m.voice?' v':'');
   const grouped = lastMsg && lastMsg.name===m.name && lastMsg.mine===m.mine && m.ts-lastMsg.ts<5*60*1000;
   if(!grouped){ const h=document.createElement('div'); h.className='h'; const b=document.createElement('b'); b.textContent=m.name; const t=document.createElement('time'); t.textContent=fmt(m.ts); h.append(b,t); el.append(h); }
   const t=document.createElement('div'); t.className='t'; t.textContent=m.text; el.append(t);
