@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>우리방</title>
+<meta name="description" content="친구와 둘이 쓰는 음성·채팅 방">
+<style>
+:root{
+  --bg:#f3f4f7; --panel:#ffffff; --panel2:#eceef3; --text:#1c1e24; --muted:#6b7080;
+  --line:#dcdfe6; --accent:#4f6bed; --accent-text:#fff; --ok:#1f9d55; --warn:#d08a00; --bad:#d64545;
+  --me:#e8ecff; --speak:#22c55e;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#16171b; --panel:#1f2026; --panel2:#2a2c33; --text:#e9eaee; --muted:#9a9fad;
+    --line:#32343c; --accent:#6d84ff; --accent-text:#fff; --me:#262b45;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#16171b; --panel:#1f2026; --panel2:#2a2c33; --text:#e9eaee; --muted:#9a9fad;
+  --line:#32343c; --accent:#6d84ff; --accent-text:#fff; --me:#262b45;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;padding:10px 14px;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+.primary{background:var(--accent);color:var(--accent-text)}
+.ghost{background:var(--panel2)}
+.danger{background:var(--bad);color:#fff}
+input{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;outline:none}
+input:focus{border-color:var(--accent)}
+.hint{color:var(--muted);font-size:13px;margin:8px 0 0}
+
+/* 입장 화면 */
+#join{min-height:100dvh;display:grid;place-items:center;padding:16px}
+.card{width:100%;max-width:400px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px}
+.card h1{margin:0;font-size:26px}
+.card .sub{margin:4px 0 20px;color:var(--muted)}
+.card label{display:block;margin-bottom:14px;font-weight:600;font-size:14px}
+.card label small{font-weight:400;color:var(--muted);margin-left:6px}
+.card label input{margin-top:6px}
+.row{display:flex;gap:8px;margin-top:6px}
+.row input{margin-top:0}
+.row button{white-space:nowrap}
+#enter{width:100%;margin-top:6px;padding:12px}
+
+/* 방 화면 */
+#app{height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.title{display:flex;align-items:center;gap:8px;min-width:0}
+.title b{font-size:17px}
+#statusText{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--warn);flex:none}
+.dot.ok{background:var(--ok)} .dot.bad{background:var(--bad)}
+.hdr-btns{display:flex;gap:6px;flex:none}
+.hdr-btns button{padding:7px 10px;font-size:13px}
+main{flex:1;display:grid;grid-template-columns:280px 1fr;min-height:0}
+section{min-height:0}
+h2{font-size:13px;letter-spacing:.02em;color:var(--muted);margin:0 0 10px}
+.voice{background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto}
+#members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+#members li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--panel2)}
+#members li.me{background:var(--me)}
+#members li.off{opacity:.5}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff;flex:none;box-shadow:0 0 0 0 var(--speak);transition:box-shadow .08s}
+.av.speaking{box-shadow:0 0 0 3px var(--speak)}
+.who{min-width:0;flex:1}
+.who .n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who .s{font-size:12px;color:var(--muted)}
+.ic{font-size:15px}
+.vbtns{display:flex;gap:8px}
+.vbtns button{flex:1}
+.vol{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);white-space:nowrap}
+#sendForm button{white-space:nowrap;flex:none}
+.vol input{padding:0;border:0;background:none;accent-color:var(--accent)}
+.chat{display:flex;flex-direction:column;padding:16px 16px 12px}
+#msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding-right:4px}
+.msg{padding:2px 0}
+.msg .h{display:flex;gap:8px;align-items:baseline;margin-top:10px}
+.msg .h b{font-size:14px}
+.msg .h time{font-size:11px;color:var(--muted)}
+.msg .t{white-space:pre-wrap;word-break:break-word}
+.msg.mine .h b{color:var(--accent)}
+.sys{color:var(--muted);font-size:12px;text-align:center;margin:8px 0}
+.empty{color:var(--muted);text-align:center;margin:auto;font-size:14px}
+#sendForm{display:flex;gap:8px;margin-top:10px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;max-width:calc(100% - 32px);opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
+#toast.show{opacity:1}
+
+@media (max-width:700px){
+  main{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .voice{border-right:0;border-bottom:1px solid var(--line);padding:12px 16px}
+  #members{flex-direction:row;flex-wrap:wrap}
+  #members li{flex:1;min-width:140px}
+  .hdr-btns button{padding:7px 8px}
+  #statusText{max-width:40vw}
+}
+</style>
+</head>
+<body>
+
+<div id="join">
+  <div class="card">
+    <h1>우리방</h1>
+    <p class="sub">친구와 둘이 쓰는 음성·채팅 방</p>
+    <label>닉네임<input id="name" maxlength="20" autocomplete="nickname" placeholder="예: 승정"></label>
+    <label>방 코드<small>친구와 같은 코드 = 같은 방</small>
+      <div class="row"><input id="code" maxlength="64" autocomplete="off" placeholder="코드 입력 또는 새로 만들기"><button id="gen" type="button" class="ghost">새 코드</button></div>
+    </label>
+    <button id="enter" class="primary">입장</button>
+    <p class="hint">방 코드를 아는 사람만 들어올 수 있어요. 짧은 코드는 남이 맞힐 수 있으니 '새 코드'를 만들어 친구에게 초대 링크로 보내세요.</p>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <div class="title"><span class="dot" id="statusDot"></span><b>우리방</b><span id="statusText">연결 중…</span></div>
+    <div class="hdr-btns"><button id="invite" class="ghost">초대 링크 복사</button><button id="leave" class="ghost">나가기</button></div>
+  </header>
+  <main>
+    <section class="voice">
+      <h2>🔊 음성 채널</h2>
+      <ul id="members"></ul>
+      <div class="vbtns">
+        <button id="voiceBtn" class="primary">음성 참여</button>
+        <button id="muteBtn" class="ghost" disabled>마이크 끄기</button>
+      </div>
+      <label class="vol">친구 소리 <input id="vol" type="range" min="0" max="1" step="0.05" value="1"></label>
+      <p id="voiceNote" class="hint"></p>
+    </section>
+    <section class="chat">
+      <h2># 채팅</h2>
+      <div id="msgs"></div>
+      <form id="sendForm"><input id="msgInput" placeholder="메시지 보내기" autocomplete="off" maxlength="2000"><button class="primary" id="sendBtn">보내기</button></form>
+    </section>
+  </main>
+</div>
+
+<audio id="remoteAudio" autoplay playsinline></audio>
+<div id="toast" role="status"></div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); }catch{ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} }
+};
+const ICE = [{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}];
+
+const S = {
+  name:'', code:'', hash:'', slot:-1, peer:null, conn:null, friend:null,
+  inVoice:false, muted:false, local:null, call:null,
+  lastSeen:0, retryT:null, dialT:null, callT:null, hbT:null, history:[], unread:0
+};
+const pid = slot => `urbang-${S.hash}-${slot === 0 ? 'a' : 'b'}`;
+
+/* ---------- 작은 도구 ---------- */
+function toast(t, ms=2600){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(()=>el.classList.remove('show'), ms); }
+function setStatus(kind, text){ $('statusDot').className='dot '+(kind==='ok'?'ok':kind==='bad'?'bad':''); $('statusText').textContent=text; }
+function rid(){ return Math.random().toString(36).slice(2,10)+Date.now().toString(36); }
+async function sha(s){ const b=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,32); }
+function clean(s, n=20){ return String(s||'').replace(/\s+/g,' ').trim().slice(0,n) || '친구'; }
+function color(name){ let h=0; for(const c of name) h=(h*31+c.charCodeAt(0))>>>0; return `hsl(${h%360} 55% 50%)`; }
+function newCode(){
+  const w=['moon','star','river','cloud','wave','pine','fox','owl','maple','comet','tiger','lotus','ember','frost','coral','delta'];
+  const r=new Uint32Array(4); crypto.getRandomValues(r);
+  return `${w[r[0]%w.length]}-${w[r[1]%w.length]}-${w[r[2]%w.length]}-${String(r[3]%10000).padStart(4,'0')}`;
+}
+let actx=null;
+function ctx(){ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); return actx; }
+function beep(kind){
+  try{ const c=ctx(), o=c.createOscillator(), g=c.createGain(); const t=c.currentTime;
+    const f = kind==='join' ? [520,780] : kind==='leave' ? [700,440] : [880,880];
+    o.frequency.setValueAtTime(f[0],t); o.frequency.linearRampToValueAtTime(f[1],t+.15);
+    g.gain.setValueAtTime(.0001,t); g.gain.exponentialRampToValueAtTime(.15,t+.02); g.gain.exponentialRampToValueAtTime(.0001,t+.22);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t+.25);
+  }catch{}
+}
+
+/* ---------- 입장 ---------- */
+$('name').value = store.get('vr_name','');
+$('code').value = decodeURIComponent(location.hash.slice(1)) || store.get('vr_code','');
+$('gen').onclick = ()=>{ $('code').value=newCode(); };
+$('enter').onclick = enter;
+$('join').addEventListener('keydown', e=>{ if(e.key==='Enter') enter(); });
+
+async function enter(){
+  const name=$('name').value.trim(), code=$('code').value.trim();
+  if(!name){ toast('닉네임을 적어 주세요'); $('name').focus(); return; }
+  if(code.length<4){ toast('방 코드를 4자 이상 적어 주세요'); $('code').focus(); return; }
+  if(!window.Peer){ toast('연결 모듈을 못 불러왔어요. 인터넷 연결을 확인해 주세요'); return; }
+  S.name=clean(name); S.code=code;
+  store.set('vr_name',S.name); store.set('vr_code',code);
+  S.hash = await sha('urbang:'+code);
+  S.history = store.get('vr_hist_'+S.hash, []);
+  $('join').hidden=true; $('app').hidden=false;
+  renderAllMsgs(); renderMembers(); updateSend();
+  ctx();
+  connectPeer(0);
+  clearInterval(S.hbT); S.hbT=setInterval(heartbeat, 3000);
+}
+
+/* ---------- 연결 (PeerJS) ----------
+   방 하나에 자리 2개(a, b). 먼저 온 사람이 a, 다음 사람이 b를 맡고 b가 a에게 연결한다. */
+function connectPeer(slot){
+  clearTimeout(S.retryT); clearTimeout(S.dialT);
+  if(S.peer){ try{ S.peer.destroy(); }catch{} }
+  S.slot=-1;
+  setStatus('wait','서버에 연결 중…');
+  const p = new Peer(pid(slot), {config:{iceServers:ICE}, debug:1});
+  S.peer = p;
+  p.on('open', ()=>{
+    if(p!==S.peer) return;
+    S.slot=slot;
+    if(!S.conn) setStatus('wait','친구 기다리는 중… (초대 링크를 보내세요)');
+    if(slot===1) dial();
+  });
+  p.on('connection', c=>{ if(p===S.peer) wire(c); else c.close(); });
+  p.on('call', call=>{ if(p===S.peer) onIncomingCall(call); else call.close(); });
+  p.on('disconnected', ()=>{
+    if(p!==S.peer || p.destroyed) return;
+    setTimeout(()=>{ if(p===S.peer && !p.destroyed && p.disconnected){ try{ p.reconnect(); }catch{} } }, 1500);
+  });
+  p.on('error', e=>{
+    if(p!==S.peer) return;
+    if(e.type==='unavailable-id'){
+      if(slot===0) connectPeer(1);
+      else { setStatus('bad','방이 꽉 찼거나 이전 접속을 정리하는 중이에요. 다시 시도 중…'); S.retryT=setTimeout(()=>connectPeer(0), 4000); }
+    } else if(e.type==='peer-unavailable'){
+      scheduleDial();
+    } else if(['network','server-error','socket-error','socket-closed'].includes(e.type)){
+      if(!S.conn) setStatus('bad','서버 연결이 끊겼어요. 다시 연결 중…');
+      S.retryT=setTimeout(()=>{ if(p===S.peer && (p.disconnected||p.destroyed)) connectPeer(0); }, 4000);
+    } else console.warn('peer error', e.type, e);
+  });
+}
+function scheduleDial(){ clearTimeout(S.dialT); S.dialT=setTimeout(dial, 3000); }
+function dial(){
+  if(S.slot!==1 || !S.peer || S.peer.destroyed || (S.conn && S.conn.open)) return;
+  const c = S.peer.connect(pid(0), {reliable:true});
+  wire(c);
+  setTimeout(()=>{ if(!c.open && S.conn!==c){ try{ c.close(); }catch{} scheduleDial(); } }, 8000);
+}
+function wire(c){
+  c.on('open', ()=>adopt(c));
+  c.on('data', d=>{ if(S.conn!==c && c.open) adopt(c); if(S.conn===c) onData(d); });
+  c.on('close', ()=>{ if(S.conn===c) lost(); });
+  c.on('error', ()=>{});
+}
+function adopt(c){
+  if(S.conn===c) return;
+  const old=S.conn; S.conn=c;
+  if(old){ try{ old.close(); }catch{} }
+  S.lastSeen=Date.now();
+  send({t:'hello', name:S.name, voice:S.inVoice, muted:S.muted});
+  setStatus('ok','친구와 연결됨');
+  updateSend();
+}
+function lost(){
+  const had=S.friend;
+  S.conn=null; S.friend=null; endCall();
+  if(had){ sysMsg(`${had.name}님이 나갔어요`); beep('leave'); }
+  setStatus('wait','친구 기다리는 중… (초대 링크를 보내세요)');
+  renderMembers(); updateSend();
+  if(S.slot===1) scheduleDial();
+}
+function heartbeat(){
+  if(!S.conn) return;
+  if(Date.now()-S.lastSeen > 12000){ const c=S.conn; lost(); try{ c.close(); }catch{} return; }
+  send({t:'ping'});
+}
+function send(m){ if(S.conn && S.conn.open){ try{ S.conn.send(m); return true; }catch{} } return false; }
+
+function onData(d){
+  S.lastSeen=Date.now();
+  if(!d || typeof d!=='object') return;
+  switch(d.t){
+    case 'hello': {
+      const first=!S.friend;
+      S.friend={name:clean(d.name), voice:!!d.voice, muted:!!d.muted};
+      if(first){ sysMsg(`${S.friend.name}님이 들어왔어요`); beep('join'); }
+      setStatus('ok',`${S.friend.name}님과 연결됨`);
+      renderMembers(); maybeCall(); break;
+    }
+    case 'voice': {
+      if(!S.friend) break;
+      S.friend.voice=!!d.on; S.friend.muted=!!d.muted;
+      sysMsg(`${S.friend.name}님이 음성 채널에 ${d.on?'들어왔어요':'나갔어요'}`);
+      if(S.inVoice) beep(d.on?'join':'leave');
+      if(d.on) maybeCall(); else endCall();
+      renderMembers(); break;
+    }
+    case 'mute': if(S.friend){ S.friend.muted=!!d.on; renderMembers(); } break;
+    case 'chat': {
+      if(typeof d.text!=='string') break;
+      addMsg({id:String(d.id||rid()), name:clean(d.name), text:d.text.slice(0,2000), ts:Number(d.ts)||Date.now(), mine:false});
+      if(document.hidden){ S.unread++; document.title=`(${S.unread}) 우리방`; beep('msg'); }
+      break;
+    }
+  }
+}
+
+/* ---------- 음성 ---------- */
+$('voiceBtn').onclick = ()=> S.inVoice ? leaveVoice() : joinVoice();
+$('muteBtn').onclick = ()=>{ S.muted=!S.muted; applyMute(); send({t:'mute', on:S.muted}); renderMembers(); };
+$('vol').oninput = e=>{ $('remoteAudio').volume=+e.target.value; };
+
+async function joinVoice(){
+  if(!navigator.mediaDevices?.getUserMedia){ toast('이 브라우저는 마이크를 쓸 수 없어요 (https 주소인지 확인)'); return; }
+  $('voiceBtn').disabled=true;
+  try{
+    S.local = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}, video:false});
+  }catch(e){
+    $('voiceBtn').disabled=false;
+    toast('마이크를 쓸 수 없어요. 주소창 왼쪽의 마이크 권한을 허용해 주세요', 4000); return;
+  }
+  $('voiceBtn').disabled=false;
+  S.inVoice=true; S.muted=false; applyMute();
+  meterOn('me', S.local);
+  $('remoteAudio').play().catch(()=>{});
+  send({t:'voice', on:true, muted:false});
+  beep('join'); renderMembers(); maybeCall();
+}
+function leaveVoice(){
+  S.inVoice=false; endCall();
+  if(S.local){ S.local.getTracks().forEach(t=>t.stop()); S.local=null; }
+  meterOff('me');
+  send({t:'voice', on:false});
+  beep('leave'); renderMembers();
+}
+function applyMute(){ if(S.local) S.local.getAudioTracks().forEach(t=>t.enabled=!S.muted); }
+function maybeCall(){
+  if(!S.inVoice || !S.local || !S.friend?.voice || S.call || S.slot!==1 || !S.peer) return;
+  wireCall(S.peer.call(pid(0), S.local));
+}
+function onIncomingCall(call){
+  if(!S.inVoice || !S.local){ call.close(); return; }
+  if(S.call){ const o=S.call; S.call=null; try{ o.close(); }catch{} }
+  call.answer(S.local);
+  wireCall(call);
+}
+function wireCall(call){
+  S.call=call; renderMembers();
+  clearTimeout(S.callT);
+  S.callT=setTimeout(()=>{ if(S.call===call && !call.remoteStream) $('voiceNote').textContent='음성 연결이 늦어요. 둘 중 한 명의 네트워크(회사·학교·일부 통신사)가 직접 연결을 막고 있을 수 있어요.'; }, 15000);
+  call.on('stream', st=>{
+    if(S.call!==call) return;
+    const a=$('remoteAudio'); a.srcObject=st; a.volume=+$('vol').value;
+    a.play().catch(()=>toast('소리를 켜려면 화면을 한 번 눌러 주세요'));
+    meterOn('friend', st); renderMembers();
+  });
+  call.on('close', ()=>{
+    if(S.call!==call) return;
+    S.call=null; meterOff('friend'); $('remoteAudio').srcObject=null; renderMembers();
+    setTimeout(maybeCall, 1500);
+  });
+  call.on('error', ()=>{});
+}
+function endCall(){
+  const c=S.call; S.call=null; clearTimeout(S.callT);
+  if(c){ try{ c.close(); }catch{} }
+  meterOff('friend'); $('remoteAudio').srcObject=null;
+}
+document.addEventListener('click', ()=>{ const a=$('remoteAudio'); if(a.srcObject && a.paused) a.play().catch(()=>{}); });
+
+/* 말하는 중 표시 (소리 크기) */
+const meters={};
+function meterOn(who, stream){
+  meterOff(who);
+  try{ const c=ctx(), src=c.createMediaStreamSource(stream), an=c.createAnalyser(); an.fftSize=512; src.connect(an);
+    meters[who]={src, an, buf:new Uint8Array(an.fftSize), level:0}; loop();
+  }catch{}
+}
+function meterOff(who){ const m=meters[who]; if(m){ try{ m.src.disconnect(); }catch{} delete meters[who]; } const el=document.querySelector(`[data-av="${who}"]`); if(el) el.classList.remove('speaking'); }
+let looping=false;
+function loop(){
+  if(looping) return; looping=true;
+  const tick=()=>{
+    const keys=Object.keys(meters);
+    if(!keys.length){ looping=false; return; }
+    for(const k of keys){ const m=meters[k]; m.an.getByteTimeDomainData(m.buf);
+      let s=0; for(const v of m.buf){ const x=(v-128)/128; s+=x*x; }
+      m.level=Math.sqrt(s/m.buf.length);
+      const silent = (k==='me' && S.muted) || (k==='friend' && S.friend?.muted);
+      const el=document.querySelector(`[data-av="${k}"]`); if(el) el.classList.toggle('speaking', !silent && m.level>0.02);
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+/* ---------- 화면 ---------- */
+function renderMembers(){
+  const ul=$('members'); ul.textContent='';
+  const row=(who, name, state, extra, cls)=>{
+    const li=document.createElement('li'); if(cls) li.className=cls;
+    const av=document.createElement('div'); av.className='av'; av.dataset.av=who; av.style.background=color(name); av.textContent=name.slice(0,1);
+    const w=document.createElement('div'); w.className='who';
+    const n=document.createElement('div'); n.className='n'; n.textContent=name;
+    const s=document.createElement('div'); s.className='s'; s.textContent=state;
+    w.append(n,s); li.append(av,w);
+    if(extra){ const i=document.createElement('span'); i.className='ic'; i.textContent=extra; li.append(i); }
+    ul.append(li);
+  };
+  row('me', S.name+' (나)', S.inVoice ? (S.call&&S.call.remoteStream ? '통화 중' : '음성 채널에 있음') : '채팅만', S.inVoice ? (S.muted?'🔇':'🎙️') : '', 'me'+(S.inVoice?'':' off'));
+  if(S.friend) row('friend', S.friend.name, S.friend.voice ? (S.call&&S.call.remoteStream ? '통화 중' : '음성 채널에 있음') : '채팅만', S.friend.voice ? (S.friend.muted?'🔇':'🎙️') : '', S.friend.voice?'':'off');
+  else row('friend', '친구', '아직 접속 안 함', '', 'off');
+  $('voiceBtn').textContent = S.inVoice ? '음성 나가기' : '음성 참여';
+  $('voiceBtn').className = S.inVoice ? 'danger' : 'primary';
+  $('muteBtn').disabled = !S.inVoice;
+  $('muteBtn').textContent = S.muted ? '마이크 켜기' : '마이크 끄기';
+  const note=$('voiceNote');
+  if(!S.inVoice) note.textContent = S.friend?.voice ? `${S.friend.name}님이 음성 채널에 있어요. '음성 참여'를 누르면 통화가 시작돼요.` : '음성 참여를 누르면 마이크가 켜지고, 친구도 들어오면 통화가 시작돼요.';
+  else if(!S.friend) note.textContent='친구가 접속하길 기다리는 중이에요.';
+  else if(!S.friend.voice) note.textContent=`${S.friend.name}님이 음성 채널에 들어오면 통화가 시작돼요.`;
+  else if(S.call && S.call.remoteStream) note.textContent='통화 중 — 이어폰을 쓰면 울림이 줄어요.';
+  else note.textContent='통화 연결 중…';
+}
+function updateSend(){
+  const on=!!(S.conn && S.conn.open);
+  $('msgInput').placeholder = on ? '메시지 보내기' : '친구가 접속하면 보낼 수 있어요';
+  $('sendBtn').disabled = !on;
+}
+function fmt(ts){ const d=new Date(ts); return d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}); }
+let lastMsg=null;
+function msgEl(m){
+  const box=$('msgs');
+  box.querySelector('.empty')?.remove();
+  const el=document.createElement('div'); el.className='msg'+(m.mine?' mine':'');
+  const grouped = lastMsg && lastMsg.name===m.name && lastMsg.mine===m.mine && m.ts-lastMsg.ts<5*60*1000;
+  if(!grouped){ const h=document.createElement('div'); h.className='h'; const b=document.createElement('b'); b.textContent=m.name; const t=document.createElement('time'); t.textContent=fmt(m.ts); h.append(b,t); el.append(h); }
+  const t=document.createElement('div'); t.className='t'; t.textContent=m.text; el.append(t);
+  const atBottom = box.scrollHeight-box.scrollTop-box.clientHeight < 80;
+  box.append(el); lastMsg=m;
+  if(atBottom || m.mine) box.scrollTop=box.scrollHeight;
+}
+function renderAllMsgs(){
+  const box=$('msgs'); box.textContent=''; lastMsg=null;
+  if(!S.history.length){ const e=document.createElement('div'); e.className='empty'; e.textContent='아직 대화가 없어요. 첫 메시지를 보내 보세요.'; box.append(e); }
+  S.history.forEach(msgEl);
+}
+function addMsg(m){
+  if(S.history.some(x=>x.id===m.id)) return;
+  S.history.push(m); if(S.history.length>500) S.history=S.history.slice(-500);
+  store.set('vr_hist_'+S.hash, S.history);
+  msgEl(m);
+}
+function sysMsg(text){ const e=document.createElement('div'); e.className='sys'; e.textContent=`${text} · ${fmt(Date.now())}`; const box=$('msgs'); box.querySelector('.empty')?.remove(); box.append(e); box.scrollTop=box.scrollHeight; lastMsg=null; }
+
+$('sendForm').onsubmit = e=>{
+  e.preventDefault();
+  const text=$('msgInput').value.trim(); if(!text) return;
+  const m={t:'chat', id:rid(), name:S.name, text, ts:Date.now()};
+  if(!send(m)){ toast('친구가 접속해야 보낼 수 있어요'); return; }
+  addMsg({...m, mine:true}); $('msgInput').value='';
+};
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden){ S.unread=0; document.title='우리방'; } });
+
+$('invite').onclick = async ()=>{
+  const link = location.origin + location.pathname + '#' + encodeURIComponent(S.code);
+  try{ await navigator.clipboard.writeText(link); toast('초대 링크를 복사했어요. 친구에게 보내 주세요'); }
+  catch{ toast('복사가 안 돼요. 링크: '+link, 8000); }
+};
+$('leave').onclick = ()=>{
+  if(S.inVoice) leaveVoice();
+  clearInterval(S.hbT); clearTimeout(S.retryT); clearTimeout(S.dialT);
+  const c=S.conn; S.conn=null; S.friend=null; if(c) try{ c.close(); }catch{}
+  if(S.peer){ try{ S.peer.destroy(); }catch{} S.peer=null; }
+  S.slot=-1;
+  $('app').hidden=true; $('join').hidden=false;
+};
+addEventListener('pagehide', ()=>{ if(S.peer) try{ S.peer.destroy(); }catch{} });
+</script>
+</body>
+</html>
