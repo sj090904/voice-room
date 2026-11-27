@@ -356,18 +356,24 @@ function capSync(){
 function capStart(){
   const r=new SR(); r.lang='ko-KR'; r.continuous=true; r.interimResults=true; r.maxAlternatives=1;
   S.rec=r;
+  /* 쉬지 않고 계속 말하면 문장이 안 끝나므로, 인식을 멈추지 않고(멈추면 마이크 아이콘이 깜빡임)
+     6초마다 그때까지의 글을 메시지로 남기고 이후 결과에서 그 앞부분을 뺀다 */
+  const done={};
+  const rest=(i,t)=>{ const c=done[i]; if(!c) return t; return (t.startsWith(c) ? t.slice(c.length) : t.slice(Math.min(c.length,t.length))).trim(); };
   r.onresult=e=>{
-    let interim='';
+    const pending=[];
     for(let i=e.resultIndex;i<e.results.length;i++){
-      const res=e.results[i], t=res[0].transcript.trim();
-      if(res.isFinal){ if(t) postVoiceText(t); } else interim+=t+' ';
+      const res=e.results[i], t=res[0].transcript.trim(), left=rest(i,t);
+      if(res.isFinal){ if(left) postVoiceText(left); delete done[i]; } else if(left) pending.push([i,t,left]);
     }
-    interim=interim.trim();
-    /* 쉬지 않고 계속 말하면 문장이 안 끝나므로 6초마다 끊어서 메시지로 남긴다 */
-    if(!interim) r._since=0;
+    if(!pending.length) r._since=0;
     else if(!r._since) r._since=Date.now();
-    else if(Date.now()-r._since>6000){ r._since=0; try{ r.stop(); }catch{} }
-    showLive('me', S.name, interim); send({t:'interim', text:interim.slice(0,300)});
+    else if(Date.now()-r._since>6000){
+      r._since=0;
+      for(const [i,t,left] of pending){ postVoiceText(left); done[i]=t; }
+      pending.length=0;
+    }
+    const interim=pending.map(p=>p[2]).join(' ').trim(); send({t:'interim', text:interim.slice(0,300)});
   };
   r.onerror=e=>{
     if(e.error==='not-allowed' || e.error==='service-not-allowed' || e.error==='audio-capture'){
