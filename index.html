@@ -227,7 +227,11 @@ function connectPeer(slot){
     if(!S.conn) setStatus('wait','친구 기다리는 중… (초대 링크를 보내세요)');
     if(slot===1) dial();
   });
-  p.on('connection', c=>{ if(p===S.peer) wire(c); else c.close(); });
+  p.on('connection', c=>{
+    if(p!==S.peer){ c.close(); return; }
+    wire(c);
+    if(!S.conn){ setStatus('wait','친구를 찾았어요. 연결하는 중…'); watchStuck(c); }
+  });
   p.on('call', call=>{ if(p===S.peer) onIncomingCall(call); else call.close(); });
   p.on('disconnected', ()=>{
     if(p!==S.peer || p.destroyed) return;
@@ -251,7 +255,18 @@ function dial(){
   if(S.slot!==1 || !S.peer || S.peer.destroyed || (S.conn && S.conn.open)) return;
   const c = S.peer.connect(pid(0), {reliable:true});
   wire(c);
-  setTimeout(()=>{ if(!c.open && S.conn!==c){ try{ c.close(); }catch{} scheduleDial(); } }, 8000);
+  let found=false;
+  c.on('iceStateChanged', st=>{ if(!found && !S.conn){ found=true; setStatus('wait','친구를 찾았어요. 연결하는 중…'); watchStuck(c); } });
+  setTimeout(()=>{ if(!c.open && S.conn!==c){ try{ c.close(); }catch{} scheduleDial(); } }, 15000);
+}
+/* 상대는 찾았는데 직접 연결이 안 붙는 경우 (네트워크가 막는 경우) 화면에 알림 */
+function watchStuck(c){
+  setTimeout(()=>{
+    if(!S.conn && !c.open){
+      setStatus('bad','친구는 찾았지만 네트워크가 직접 연결을 막고 있어요 (중계 서버 필요)');
+      $('voiceNote').textContent='친구 쪽이나 내 쪽 인터넷(LTE·회사·학교 와이파이 등)이 직접 연결을 막는 상태예요. 와이파이↔LTE를 바꿔 보거나, 중계 서버를 설정해야 해요.';
+    }
+  }, 12000);
 }
 function wire(c){
   c.on('open', ()=>adopt(c));
