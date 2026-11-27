@@ -62,6 +62,9 @@ main{flex:1;display:grid;grid-template-columns:280px 1fr;min-height:0}
 section{min-height:0}
 h2{font-size:13px;letter-spacing:.02em;color:var(--muted);margin:0 0 10px}
 .voice{background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto}
+.roomcode{font-size:13px;color:var(--muted);background:var(--panel2);border-radius:10px;padding:8px 10px;word-break:break-all}
+.roomcode b{color:var(--text);font-size:14px}
+.roomcode span{font-size:11px}
 #members{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 #members li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:var(--panel2)}
 #members li.me{background:var(--me)}
@@ -123,6 +126,7 @@ h2{font-size:13px;letter-spacing:.02em;color:var(--muted);margin:0 0 10px}
   </header>
   <main>
     <section class="voice">
+      <div class="roomcode">방 코드 <b id="roomCode"></b><br><span>친구 화면의 코드와 똑같아야 같은 방이에요</span></div>
       <h2>🔊 음성 채널</h2>
       <ul id="members"></ul>
       <div class="vbtns">
@@ -199,6 +203,8 @@ async function enter(){
   store.set('vr_name',S.name); store.set('vr_code',code);
   S.hash = await sha('urbang:'+code);
   S.history = store.get('vr_hist_'+S.hash, []);
+  $('roomCode').textContent=code;
+  if(location.hash.slice(1)!==encodeURIComponent(code)) history.replaceState(null,'',location.pathname+'#'+encodeURIComponent(code));
   $('join').hidden=true; $('app').hidden=false;
   renderAllMsgs(); renderMembers(); updateSend();
   ctx();
@@ -231,7 +237,7 @@ function connectPeer(slot){
     if(p!==S.peer) return;
     if(e.type==='unavailable-id'){
       if(slot===0) connectPeer(1);
-      else { setStatus('bad','방이 꽉 찼거나 이전 접속을 정리하는 중이에요. 다시 시도 중…'); S.retryT=setTimeout(()=>connectPeer(0), 4000); }
+      else { setStatus('bad','이 방에 이미 2명이 있어요. 다른 창에 같은 방이 열려 있는지 확인해 주세요. 다시 시도 중…'); S.retryT=setTimeout(()=>connectPeer(0), 4000); }
     } else if(e.type==='peer-unavailable'){
       scheduleDial();
     } else if(['network','server-error','socket-error','socket-closed'].includes(e.type)){
